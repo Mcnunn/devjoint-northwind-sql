@@ -70,7 +70,8 @@ WITH OrtaQiymət AS (
     FROM Products
 )
 SELECT p.ProductID, p.ProductName, p.UnitPrice
-FROM Products p, OrtaQiymət o
+FROM Products p
+CROSS JOIN OrtaQiymət o
 WHERE p.UnitPrice > o.AvgPrice
 ORDER BY p.UnitPrice DESC;
 
@@ -85,25 +86,24 @@ SELECT
     RANK() OVER (PARTITION BY CategoryID ORDER BY UnitPrice DESC) AS PriceRank
 FROM Products;
 
--- CHECKPOINT 6
--- İzah: İndekslər cədvəldəki datanı kitab mündəricatı kimi sürətli tapmağa kömək edir. 
--- Correlated subquery istifadə edəndə sistem hər sətir üçün alt sorğunu yenidən işlədir və yorulur.
--- Bunu INNER JOIN ilə əvəz etdikdə isə bazadakı indekslərdən istifadə olunur və sorğu qat-qat sürətli icra olunur.
+-- CHECKPOINT 6: Optimallaşdırma
+-- İzah: Sorğu hər məhsul üçün [Order Details] cədvəlində (~609 min sətir) axtarış aparır.
+-- ProductID üzrə indeks yaratdıqda baza bütün cədvəli oxumur, lazım olan sətirlərə birbaşa keçir.
 
--- 1. Optimize edilməmiş (Yavaş) Variant:
+-- 1. Sorğu (EXISTS variantı)
 SELECT p.ProductID, p.ProductName
 FROM Products p
 WHERE EXISTS (
-    SELECT 1 FROM OrderDetails od 
+    SELECT 1 FROM [Order Details] od
     WHERE od.ProductID = p.ProductID AND od.Quantity > 100
 );
 
--- 2. Optimize edilmiş (Sürətli) Variant:
+-- 2. Sorğu (JOIN variantı)
 SELECT DISTINCT p.ProductID, p.ProductName
 FROM Products p
-INNER JOIN OrderDetails od ON p.ProductID = od.ProductID
+INNER JOIN [Order Details] od ON p.ProductID = od.ProductID
 WHERE od.Quantity > 100;
 
-
-
-
+-- 3. İndeksin yaradılması
+CREATE INDEX IF NOT EXISTS ix_orderdetails_product_qty
+ON [Order Details] (ProductID, Quantity);
